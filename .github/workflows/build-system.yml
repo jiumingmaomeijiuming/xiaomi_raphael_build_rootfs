@@ -48,10 +48,13 @@ on:
         type: string
   push:
     branches:
+      - master
       - main
     paths:
       - 'scripts/**'
       - 'config/**'
+      - 'pack/**'
+      - '.github/workflows/**'
       - 'build.sh'
       - '*.sh'
   pull_request:
