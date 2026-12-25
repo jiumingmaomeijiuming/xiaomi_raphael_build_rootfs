@@ -88,14 +88,14 @@ jobs:
         run: |
           set -e
           
-          BUILD_MODE="${{ github.event.inputs.build_mode }}"
+          BUILD_MODE="${{ github.event.inputs.build_mode || 'single' }}"
           echo "build_mode=${BUILD_MODE}" >> $GITHUB_OUTPUT
-          SYS_TYPES="${{ github.event.inputs.system_types }}"
-          KERN_VERS="${{ github.event.inputs.kernel_versions }}"
-          BOOT_TOOLS="${{ github.event.inputs.bootstrap_tools }}"
-          DESKTOP_ENV="${{ github.event.inputs.desktop_environments }}"
-          DEB_VERS="${{ github.event.inputs.debian_versions }}"
-          UBU_VERS="${{ github.event.inputs.ubuntu_versions }}"
+          SYS_TYPES="${{ github.event.inputs.system_types || 'debian-server' }}"
+          KERN_VERS="${{ github.event.inputs.kernel_versions || '7.0' }}"
+          BOOT_TOOLS="${{ github.event.inputs.bootstrap_tools || 'mmdebstrap' }}"
+          DESKTOP_ENV="${{ github.event.inputs.desktop_environments || 'phosh-core' }}"
+          DEB_VERS="${{ github.event.inputs.debian_versions || 'trixie' }}"
+          UBU_VERS="${{ github.event.inputs.ubuntu_versions || '' }}"
           
           if [ "$BUILD_MODE" = "single" ]; then
             # 单模式：取每个输入的第一个值
@@ -189,7 +189,7 @@ jobs:
       DESKTOP_ENV: ${{ matrix.desktop_env }}
       DEBIAN_VERSION: ${{ matrix.debian_version }}
       UBUNTU_VERSION: ${{ matrix.ubuntu_version }}
-      KERNEL_REPO: ${{ github.event.inputs.kernel_repository || 'GengWei1997/linux-xiaomi-raphael-uboot' }}
+      KERNEL_REPO: ${{ github.event.inputs.kernel_repository || 'GavinLiuOnline/xiaomi_raphael_build_kernel' }}
 
     steps:
       - name: 检出代码
@@ -337,7 +337,7 @@ jobs:
 
   release:
     needs: [generate-matrix, build]
-    if: github.event_name == 'workflow_dispatch'
+    if: github.event_name == 'workflow_dispatch' || github.event_name == 'push'
     name: 发布统一 Release
     runs-on: ubuntu-latest
     steps:
@@ -368,7 +368,7 @@ jobs:
               OS_NAME="Ubuntu"
             fi
             
-            TAG="${SYS_TYPE}-v${KERN_VER}-${OS_VER}-${RUN_DATE}"
+            TAG="${SYS_TYPE}-v${KERN_VER}-${OS_VER}-${RUN_DATE}-${GITHUB_RUN_ID}"
             RELEASE_TITLE="${OS_NAME} ${SYS_TYPE#*-} 镜像 v${KERN_VER} (${OS_VER}) ${RUN_DATE}"
           else
             # 批量构建：使用统一的标签
