@@ -1,6 +1,6 @@
 ui_print(" ");
 ui_print("==================================");
-ui_print("======  Ubuntu For K20 Pro  ======");
+ui_print("======  Debian For K20 Pro  ======");
 ui_print("============ Nuan yang ===========");
 ui_print("===== GavinLinOnline(GitHUB) =====");
 ui_print("==================================");
