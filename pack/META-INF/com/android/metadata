@@ -6,4 +6,4 @@ post-build-incremental=20.1.4
 post-sdk-level=29
 post-security-patch-level=2019-12-01
 post-timestamp=1578074462
-pre-device=cepheus
+pre-device=raphael
