@@ -5,6 +5,19 @@ ui_print("============ Nuan yang ===========");
 ui_print("===== GavinLinOnline(GitHUB) =====");
 ui_print("==================================");
 ui_print(" ");
+
+# Refuse to flash on any device other than Redmi K20 Pro (raphael).
+assert(getprop("ro.product.device") == "raphael");
+
+# Verify every target block device exists before making any changes.
+assert(run_program("/sbin/busybox", "test", "-e", "/dev/block/bootdevice/by-name/boot") == 0);
+assert(run_program("/sbin/busybox", "test", "-e", "/dev/block/bootdevice/by-name/vendor") == 0);
+assert(run_program("/sbin/busybox", "test", "-e", "/dev/block/bootdevice/by-name/userdata") == 0);
+assert(run_program("/sbin/busybox", "test", "-e", "/dev/block/bootdevice/by-name/logo") == 0);
+assert(run_program("/sbin/busybox", "test", "-e", "/dev/block/bootdevice/by-name/vbmeta") == 0);
+assert(run_program("/sbin/busybox", "test", "-e", "/dev/block/bootdevice/by-name/dtbo") == 0);
+assert(run_program("/sbin/busybox", "test", "-e", "/dev/block/bootdevice/by-name/cust") == 0);
+
 ifelse(is_mounted("/userdata"), unmount("/userdata"));
 ifelse(is_mounted("/cust"), unmount("/cust"));
 ifelse(is_mounted("/vendor"), unmount("/vendor"));
@@ -12,22 +25,17 @@ ifelse(is_mounted("/boot"), unmount("/boot"));
 run_program("/sbin/busybox", "rm", "-rf", "/data/dalvik-cache");
 run_program("/sbin/busybox", "rm", "-rf", "/data/system/package_cache");
 run_program("/sbin/busybox", "rm", "-rf", "/system_root");
-run_program("/sbin/busybox", "dd", "if=/dev/zero", "of=/dev/block/by-name/dtbo", "bs=1m");
-run_program("/sbin/busybox", "dd", "if=/dev/zero", "of=/dev/block/by-name/boot", "bs=1m");
-run_program("/sbin/busybox", "dd", "if=/dev/zero", "of=/dev/block/by-name/cache", "bs=1m");
-run_program("/sbin/busybox", "dd", "if=/dev/zero", "of=/dev/block/by-name/vendor", "bs=1m");
-run_program("/sbin/busybox", "dd", "if=/dev/zero", "of=/dev/block/by-name/userdata", "bs=1m");
-run_program("/sbin/busybox", "dd", "if=/dev/zero", "of=/dev/block/by-name/vbmeta", "bs=1m");
-run_program("/sbin/busybox", "dd", "if=/dev/zero", "of=/dev/block/by-name/cust", "bs=1m");
+
 show_progress(0.100000, 10);
-# ---- radio update tasks ----
-package_extract_file("boot.img", "/dev/block/bootdevice/by-name/boot");
-package_extract_file("vendor.img", "/dev/block/bootdevice/by-name/vendor");
-package_extract_file("system.img", "/dev/block/bootdevice/by-name/userdata");
-package_extract_file("firmware-update/logo.img", "/dev/block/bootdevice/by-name/logo");
-package_extract_file("firmware-update/vbmeta.img", "/dev/block/bootdevice/by-name/vbmeta");
-package_extract_file("firmware-update/dtbo.img", "/dev/block/bootdevice/by-name/dtbo");
-package_extract_file("firmware-update/cust.img", "/dev/block/bootdevice/by-name/cust");
+# Write images directly; do not zero-fill entire partitions first.
+assert(package_extract_file("boot.img", "/dev/block/bootdevice/by-name/boot"));
+assert(package_extract_file("vendor.img", "/dev/block/bootdevice/by-name/vendor"));
+assert(package_extract_file("system.img", "/dev/block/bootdevice/by-name/userdata"));
+assert(package_extract_file("firmware-update/logo.img", "/dev/block/bootdevice/by-name/logo"));
+assert(package_extract_file("firmware-update/vbmeta.img", "/dev/block/bootdevice/by-name/vbmeta"));
+assert(package_extract_file("firmware-update/dtbo.img", "/dev/block/bootdevice/by-name/dtbo"));
+assert(package_extract_file("firmware-update/cust.img", "/dev/block/bootdevice/by-name/cust"));
+
 ifelse(
   run_program("/sbin/e2fsck", "-p", "/dev/block/by-name/userdata"),
   run_program("/sbin/busybox", "e2fsck", "-p", "/dev/block/by-name/userdata")
