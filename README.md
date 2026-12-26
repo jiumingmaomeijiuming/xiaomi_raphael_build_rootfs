@@ -60,10 +60,9 @@ https://github.com/user-attachments/assets/622525051-86af455f-31b5-485b-8f49-3bd
 | `vendor.img` | `vendor` | `/boot`（ext4：内核 / initrd / dtbs / `refind_linux.conf`） |
 | `firmware-update/cust.img` | `cust` | EFI（FAT：rEFInd，`EFI/BOOT/BOOTAA64.EFI`） |
 | `system.img` | `userdata` | 根文件系统 |
-| `firmware-update/logo.img` | `logo` | 开机 logo |
-| `firmware-update/vbmeta.img` / `dtbo.img` | `vbmeta` / `dtbo` | 校验与 DTBO（脚本会先清零再写入） |
 
-> 内核放在 **vendor**、EFI 放在 **cust**，避免 Recovery 清 cache 丢内核，也与 U-Boot `bootefi` 默认找 `EFI/BOOT/` 的布局一致。  
+> 内核放在 **vendor**、EFI 放在 **cust**，避免 Recovery 清 cache 丢内核，也与 U-Boot `bootefi` 默认找 `EFI/BOOT/` 的布局一致。
+> 当前安装脚本只写 `boot`、`vendor`、`cust` 和 `userdata`；会保留设备现有的 `dtbo`、`vbmeta`、`logo`、modem、persist 和其它分区。
 > 体积超过 GitHub Release 单文件 2GB 限制的镜像（如部分 `ubuntu-gnome` 镜像）会被拆分为 `*.partXX` 分卷，或仅保留在 Actions 的 Artifacts 中。
 
 #### 系统类型对照
@@ -80,37 +79,16 @@ https://github.com/user-attachments/assets/622525051-86af455f-31b5-485b-8f49-3bd
 ### 2.3 前置准备
 
 1. 设备已完成 **Bootloader 解锁**。
-2. 电脑安装好 `adb`、`fastboot`，并配置环境变量。
-3. 刷入 [TWRP Recovery](https://eu.dl.twrp.me/raphael/twrp-3.7.1_12-1-raphael.img.html)：
-   ```bash
-   fastboot flash recovery twrp-3.7.1_12-1-raphael.img
-   ```
+2. 电脑可用 USB 连接设备；当前不需要执行 Fastboot 命令。
+3. 目标 TWRP/OrangeFox 版本及其 userdata 挂载行为尚未在设备上验证。不要为了安装本项目而刷入 Recovery；先确认现有 Recovery 的 Edify、分区路径与卸载行为。
 
 ### 2.4 刷机前注意事项
 
-> ⚠️ **请务必按顺序完成以下步骤，否则可能导致无法进入系统。**
+> ⚠️ **本项目的刷机流程尚未完成目标 Recovery 和 OS4 实机验证。当前构建产物只用于审查/测试，不要刷入手机。**
 
-**① 刷入 MIUI 底包（此前已使用 MIUI 可跳过）**
+安装脚本会覆盖 `boot`、`vendor`、`cust` 和整个 `userdata`。必须先验证目标 Recovery 的 `ro.product.device`、by-name 设备节点、`/data`/`/userdata` 挂载与卸载结果，并准备可读取、带校验值的分区级回滚备份。
 
-本项目不内置固件分区（firmware），目的是同时兼容 K20 Pro 与 K20 Pro 尊享版。请自行准备对应机型的 **MIUI 底包** 并刷入，以写入 `persist`、`modem`、`dsp` 等底层固件分区。
-
-**② 进入 Recovery 清空所有分区**
-
-进入 TWRP，选择「清除」→「高级清除」，勾选以下分区并滑动清除：
-
-- Dalvik / ART Cache
-- System
-- Data
-- Internal Storage
-- Cache
-- Vendor
-- Cust
-
-**③ 检查 `cust` 分区是否存在**
-
-部分设备（尤其是之做了 Windows 系统的手机）可能出现 `cust` 分区丢失的情况。**`cust` 缺失将导致无法进入系统。**
-
-进入 TWRP 「清除」→「高级清除」，查看是否有cust分区
+项目不包含 `persist`、`modem`、`modemst` 或 DSP 固件。OS4 Android 17 固件与内核、DTB、U-Boot 的兼容性仍未验证；不要按旧说明刷 MIUI 底包或清除分区。
 
 ### 2.5 合并分卷（仅当下载到 `*.partXX` 时）
 
@@ -132,60 +110,9 @@ copy /b 文件名.zip.part00 + 文件名.zip.part01 + 文件名.zip.part02 文�
 
 ### 2.6 刷机
 
-#### 方式 A：Recovery 卡刷（推荐，使用 Release 的 `.zip`）
+**当前没有经目标 Recovery 和 OS4 实机验证的刷机步骤。不要执行 `fastboot erase`、`fastboot flash`、Recovery 清除或 sideload。**
 
-进入第三方 Recovery 后，任选一种：
-
-- **A1 — adb sideload（最推荐，不占用手机存储）**
-
-```bash
-# 在 Recovery 中进入「高级」→「ADB Sideload」并滑动开始，然后在电脑执行：
-adb sideload 文件名.zip
-```
-
-- **A2 — Recovery 本地安装**：将完整 `.zip` 拷到**外置 SD 卡**，在 Recovery「安装」中选中该 `.zip` 滑动确认。
-
-> ⚠️ **不要把卡刷包放在「内置存储」里刷入！** 卡刷会写入并格式化 userdata（内置存储），放在内置存储上的包会在刷入过程中被清除而导致失败。请使用 **外置 SD 卡** 存放，或用 **adb sideload**（从电脑传入，不占用内置存储）。
-
-#### 方式 B：fastboot 手动刷入
-
-适用于本地构建产物，或把卡刷包 `.zip` 解压后按同名文件刷入。当前分区结构（与卡刷 `updater-script` 一致）：
-
-| 本地构建产物 | 卡刷包内对应 | 分区 |
-|---|---|---|
-| `pack/boot.img` | `boot.img` | `boot`（U-Boot） |
-| `xiaomi-k20pro-boot.img` | `vendor.img` | `vendor`（`/boot` ext4） |
-| `xiaomi-k20pro-efi.img` | `firmware-update/cust.img` | `cust`（EFI FAT / rEFInd） |
-| `rootfs.img`（可由 `rootfs.7z` 解出） | `system.img` | `userdata` |
-| `pack/firmware-update/logo.img` 等 | 同路径 | `logo` / `vbmeta` / `dtbo` |
-
-```bash
-# 1. 进入 Fastboot 模式
-adb reboot bootloader
-
-# 2. 擦除（与卡刷脚本一致；会清空 userdata）
-fastboot erase dtbo
-fastboot erase boot
-fastboot erase cache
-fastboot erase vendor
-fastboot erase userdata
-fastboot erase vbmeta
-fastboot erase cust
-
-# 3. 刷入引导链与系统（以下为本地构建文件名；若解压卡刷包请换成 zip 内同名）
-fastboot flash boot    pack/boot.img
-fastboot flash vendor  xiaomi-k20pro-boot.img
-fastboot flash cust    xiaomi-k20pro-efi.img
-fastboot flash userdata rootfs.img
-fastboot flash logo    pack/firmware-update/logo.img
-fastboot flash vbmeta  pack/firmware-update/vbmeta.img
-fastboot flash dtbo    pack/firmware-update/dtbo.img
-
-# 4. 重启
-fastboot reboot
-```
-
-> ⚠️ **不要再把内核刷进 `cache`**：旧文档的 `fastboot flash cache …` 已废弃。缺少 `cust`（rEFInd）或 `vendor`（内核/DTB）都会导致无法进系统或 Wi-Fi/音频/基带/传感器连环失效。
+本项目会覆盖 `boot`、`vendor`、`cust` 和 `userdata`；`userdata` 中的 Android 数据与内置存储都会被整个 rootfs 镜像替换。只有在兼容性验证、Recovery 挂载测试和分区级回滚演练全部通过后，才能发布可刷入的使用步骤。
 
 ### 2.7 首次登录与联网
 
@@ -259,29 +186,19 @@ sudo ./local-build.sh debian-server 7.0
 
 > 构建所需的内核 deb（`linux-image` / `linux-headers` / `firmware` / `alsa`）默认从内核仓库 Release 下载；也可手动放到项目根目录后离线构建。
 
-### 内核单独更新（仅调试用，非必要无需更新）
+### 内核单独更新
 
-设备上可一键升级定制内核（建议 root）：
-
-```bash
-# 官方原始链接
-sudo bash -c "$(curl -fsSL https://raw.githubusercontent.com/GengWei1997/kernel-deb/refs/heads/main/Update-kernel.sh)"
-
-# 国内加速链接
-sudo bash -c "$(curl -fsSL https://ghfast.top/https://raw.githubusercontent.com/GengWei1997/kernel-deb/refs/heads/main/ghproxy-Update-kernel.sh)"
-```
-
-执行完成后重启设备即可生效。
+项目未验证第三方在线更新脚本与当前 OS4 / Recovery 的兼容性。不要在设备上执行远程下载后即运行的内核更新命令。
 
 ---
 
 ## 4. 注意事项
 
-- ⚠️ **卡刷包切勿放在内置存储刷入**：刷机会格式化 userdata（内置存储），放在内置存储上的包会被清除导致失败。请用**外置 SD 卡**或 **adb sideload**。
-- **分卷必须先合并再刷**：`*.partXX` 要下齐、合并成完整 `.zip` 并核对 SHA256 后才能刷入。
-- **刷机有风险**：会擦除 `userdata` / `vendor` / `cust` 等分区，请提前备份；务必确认 Bootloader 已解锁。
+- ⚠️ **当前构建只供审查/测试，暂不可刷**：目标 Recovery、OS4 固件兼容性和恢复流程还未完成实机验证。
+- **分卷完整性**：若下载到 `*.partXX`，须下齐并合并；先校验 SHA256，再进行任何后续操作。
+- **保留现有系统**：不要清除或改写 `userdata` / `vendor` / `cust` / `dtbo` / `vbmeta` 等分区。
 - **移动数据默认不自动连接**：需手动 `nmcli connection up <连接名>`，详见 2.5。
-- **必须刷齐 boot + vendor + cust + userdata**：缺 `cust` 进不了 rEFInd；缺 `vendor` 或 `refind_linux.conf` 无 `dtb=` 时会沿用 U-Boot 旧 FDT（固件名 `.mbn`），导致 ADSP/modem/SLPI/IPA 起不来，表现为**声音 / Wi-Fi / 基带 / 传感器一起挂**。
+- **内核与固件依赖**：缺少 vendor 内核/DTB 或 cust EFI 会影响启动；当前 OS4 底包兼容性仍未验证，不要据此改写任何分区。
 - **音频依赖 `alsa-xiaomi-raphael` + 正确音频栈**：jammy/bookworm → PulseAudio；noble+/trixie+ GNOME → **必须 PipeWire**（Remote Login / portal 依赖）。**切勿 purge PipeWire**（会拆 GNOME），也**切勿在 noble GNOME 上改装 PulseAudio 并 mask PipeWire**（RDP 投屏会报 `Couldn't connect pipewire context`）。勿随意 `autoremove`。
 - **有线耳机须慢插入**：插到底并稍作停留后再松手，过快插入可能无法识别耳机；拔掉后扬声器应自动切回。
 - **RDP 客户端勿开「远程音频」**：客户端若选「在此计算机上播放」，会话内会出现**虚拟输出**（`auto_null`）。请改为**在远程计算机上播放**或**不播放**：

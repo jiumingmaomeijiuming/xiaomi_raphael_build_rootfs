@@ -9,7 +9,8 @@ set -e
 #   xiaomi-k20pro-boot.img (/boot, ext4)    -> vendor   分区 (改名 vendor.img)
 #   xiaomi-k20pro-efi.img  (EFI, FAT)      -> cust     分区 (改名 cust.img)
 #   rootfs.img             (根文件系统)    -> userdata 分区 (改名 system.img)
-#   pack/firmware-update/logo.img (静态)   -> logo     分区
+#   firmware-update/{dtbo,logo,vbmeta}.img stay in the source tree, but are
+#   not packaged or written because their compatibility has not been verified.
 # 分区映射由 pack/META-INF/.../updater-script 定义。
 # ================================================================
 
@@ -78,16 +79,13 @@ echo "[$(date +'%Y-%m-%d %H:%M:%S')] [17]   └─ 生成卡刷包: $FLASHABLE_Z
 (
     cd "$WORK_DIR"
     # -r 递归, -X 不存额外属性; 备份/隐藏文件不打包
-    # cust 分区镜像位于 firmware-update/cust.img (updater-script 第 30 行)
+    # Only include images written by updater-script: boot, vendor, userdata, cust.
     zip -r -X "$OUT" \
         META-INF \
         boot.img \
         vendor.img \
         system.img \
         firmware-update/cust.img \
-        firmware-update/dtbo.img \
-        firmware-update/logo.img \
-        firmware-update/vbmeta.img \
         -x '*~' -x '*/.*'
 )
 

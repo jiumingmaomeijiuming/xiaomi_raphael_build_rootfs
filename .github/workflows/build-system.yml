@@ -17,7 +17,7 @@ on:
         default: 'ubuntu-server,ubuntu-gnome,ubuntu-phosh'
         type: string
       kernel_versions:
-        description: '内核版本 (默认7.0可选6.18)'
+        description: '当前已固定并校验的内核版本 (7.0)'
         required: false
         default: '7.0'
         type: string
@@ -177,7 +177,6 @@ jobs:
     needs: generate-matrix
     name: ${{ format('构建 {0}-{1}', matrix.system_type, matrix.kernel_version) }}
     runs-on: ubuntu-24.04-arm
-    continue-on-error: true
     strategy:
       fail-fast: false
       matrix:
@@ -226,47 +225,59 @@ jobs:
             fi
           fi
 
-      - name: 下载内核包和boot.img (并行)
+      - name: 下载内核包
         run: |
+          set -euo pipefail
+          if [[ "${{ env.KERNEL_VERSION }}" != "7.0" ]]; then
+            echo "错误: 当前只允许已固定校验值的 kernel-v7.0"
+            exit 1
+          fi
           mkdir -p xiaomi-raphael-debs_${{ env.KERNEL_VERSION }}
 
-          echo "正在下载内核包和boot.img (版本: ${{ env.KERNEL_VERSION }})..."
+          echo "正在下载内核包 (版本: ${{ env.KERNEL_VERSION }})..."
 
-          curl -sL -o xiaomi-raphael-debs_${{ env.KERNEL_VERSION }}/linux-image-xiaomi-raphael.deb \
+          curl -fLsS -o xiaomi-raphael-debs_${{ env.KERNEL_VERSION }}/linux-image-xiaomi-raphael.deb \
             "https://github.com/${{ env.KERNEL_REPO }}/releases/download/kernel-v${{ env.KERNEL_VERSION }}/linux-image-xiaomi-raphael.deb" &
           PID1=$!
 
-          curl -sL -o xiaomi-raphael-debs_${{ env.KERNEL_VERSION }}/linux-headers-xiaomi-raphael.deb \
+          curl -fLsS -o xiaomi-raphael-debs_${{ env.KERNEL_VERSION }}/linux-headers-xiaomi-raphael.deb \
             "https://github.com/${{ env.KERNEL_REPO }}/releases/download/kernel-v${{ env.KERNEL_VERSION }}/linux-headers-xiaomi-raphael.deb" &
           PID2=$!
 
-          curl -sL -o xiaomi-raphael-debs_${{ env.KERNEL_VERSION }}/firmware-xiaomi-raphael.deb \
+          curl -fLsS -o xiaomi-raphael-debs_${{ env.KERNEL_VERSION }}/firmware-xiaomi-raphael.deb \
             "https://github.com/${{ env.KERNEL_REPO }}/releases/download/kernel-v${{ env.KERNEL_VERSION }}/firmware-xiaomi-raphael.deb" &
           PID3=$!
 
-          curl -sL -o xiaomi-k20pro-boot.img \
-            "https://github.com/GengWei1997/kernel-deb/releases/download/v1.0.0/xiaomi-k20pro-boot.img" &
-          PID4=$!
-
           if [[ "${{ env.SYSTEM_TYPE }}" == *"phosh"* || "${{ env.SYSTEM_TYPE }}" == *"gnome"* ]]; then
-            curl -sL -o alsa-xiaomi-raphael.deb \
+            curl -fLsS -o alsa-xiaomi-raphael.deb \
               "https://github.com/${{ env.KERNEL_REPO }}/releases/download/kernel-v${{ env.KERNEL_VERSION }}/alsa-xiaomi-raphael.deb" &
             PID5=$!
           fi
 
-          wait $PID1 $PID2 $PID3 $PID4
-          [ -n "$PID5" ] && wait $PID5 || true
+          wait "$PID1"
+          wait "$PID2"
+          wait "$PID3"
+          if [[ -n "${PID5:-}" ]]; then
+            wait "$PID5"
+          fi
+
+          printf '%s  %s\n' \
+            '9f1a0ca50c7e0035c0ec8fea84e46dd9e5b04869e3f3506d7aae83ea9d7f230e' 'xiaomi-raphael-debs_7.0/linux-image-xiaomi-raphael.deb' \
+            '1d06ca6c7a48bdb0da6384dacd9aeea347ef0a0f3081c24e0f40447ee8cc6b18' 'xiaomi-raphael-debs_7.0/linux-headers-xiaomi-raphael.deb' \
+            '13798288cc9817e97fbf7771db9cd694a0d8ff7e19a0cc0d01dabd52608204ac' 'xiaomi-raphael-debs_7.0/firmware-xiaomi-raphael.deb' \
+            > kernel-assets.sha256
+          if [[ -f alsa-xiaomi-raphael.deb ]]; then
+            printf '%s  %s\n' \
+              '932a3420bb24b7d5c8a39b1d9cdb7a6db51166579aa2ba8606f3bff8d3591d87' 'alsa-xiaomi-raphael.deb' \
+              >> kernel-assets.sha256
+          fi
+          sha256sum --check kernel-assets.sha256
 
           echo "所有文件下载完成"
 
       - name: 检查必要文件
         run: |
           echo "检查构建所需文件..."
-
-          if [ ! -f "xiaomi-k20pro-boot.img" ]; then
-            echo "错误: xiaomi-k20pro-boot.img 不存在"
-            exit 1
-          fi
 
           if [ ! -f "xiaomi-raphael-debs_${{ env.KERNEL_VERSION }}/linux-image-xiaomi-raphael.deb" ]; then
             echo "错误: linux-image-xiaomi-raphael.deb 不存在"
@@ -286,6 +297,7 @@ jobs:
       - name: 生成卡刷包文件名和校验和
         id: artifacts
         run: |
+          set -euo pipefail
           # 构建产物标识名
           OS_VER="${{ env.DEBIAN_VERSION || env.UBUNTU_VERSION }}"
           FILENAME="rootfs-${{ env.SYSTEM_TYPE }}-${{ env.KERNEL_VERSION }}-${OS_VER}"
@@ -294,7 +306,7 @@ jobs:
           echo "filename=${FILENAME}" >> $GITHUB_OUTPUT
           echo "artifact_name=${FILENAME}" >> $GITHUB_OUTPUT
 
-          # build.sh 已生成卡刷包 (boot->cache.img, rootfs->system.img, 结合 pack/ 模板)
+          # build.sh 已生成卡刷包 (boot, vendor, userdata, cust)
           SRC_ZIP="flashable-${{ env.SYSTEM_TYPE }}-${{ env.KERNEL_VERSION }}.zip"
           if [ ! -f "$SRC_ZIP" ]; then
             SRC_ZIP=$(ls flashable-*.zip 2>/dev/null | head -n1)
@@ -304,6 +316,49 @@ jobs:
             ls -lh *.zip 2>/dev/null || true
             exit 1
           fi
+
+          # Validate ZIP CRCs, required members, disabled partition writes and size bounds.
+          python3 - "$SRC_ZIP" <<'PY'
+          import sys
+          import zipfile
+
+          path = sys.argv[1]
+          required = {
+              "META-INF/com/google/android/updater-script",
+              "META-INF/com/google/android/update-binary",
+              "META-INF/com/android/metadata",
+              "boot.img",
+              "vendor.img",
+              "system.img",
+              "firmware-update/cust.img",
+          }
+          maxima = {
+              "boot.img": 134_217_728,
+              "vendor.img": 1_610_612_736,
+              "system.img": 239_788_339_200,
+              "firmware-update/cust.img": 8_589_934_592,
+          }
+
+          with zipfile.ZipFile(path) as archive:
+              bad = archive.testzip()
+              if bad is not None:
+                  raise SystemExit(f"ZIP CRC failed: {bad}")
+              files = {item.filename: item.file_size for item in archive.infolist() if not item.is_dir()}
+              missing = required - files.keys()
+              if missing:
+                  raise SystemExit(f"Missing ZIP members: {sorted(missing)}")
+              for name, maximum in maxima.items():
+                  if files[name] > maximum:
+                      raise SystemExit(f"{name} exceeds partition limit: {files[name]} > {maximum}")
+              forbidden = {"firmware-update/dtbo.img", "firmware-update/vbmeta.img", "firmware-update/logo.img"}
+              present = forbidden & files.keys()
+              if present:
+                  raise SystemExit(f"Unsafe unneeded partition image included: {sorted(present)}")
+              script = archive.read("META-INF/com/google/android/updater-script").decode("utf-8")
+              if 'assert(!is_mounted("/data"));' not in script or 'assert(!is_mounted("/userdata"));' not in script:
+                  raise SystemExit("updater-script lacks userdata unmount postconditions")
+          print("ZIP CRC, members, image sizes and userdata guards passed")
+          PY
 
           # 统一重命名为发布用名称
           mv "$SRC_ZIP" "${FILENAME}.zip"
@@ -337,7 +392,7 @@ jobs:
 
   release:
     needs: [generate-matrix, build]
-    if: github.event_name == 'workflow_dispatch' || github.event_name == 'push'
+    if: ${{ success() && (github.event_name == 'workflow_dispatch' || github.event_name == 'push') }}
     name: 发布统一 Release
     runs-on: ubuntu-latest
     steps:
@@ -501,32 +556,14 @@ jobs:
               echo ""
               echo "- **Linux / macOS**: 在分卷所在目录执行下面的 \`cat\` 命令。"
               echo "- **Windows (CMD)**: \`copy /b 文件名.zip.part00 + 文件名.zip.part01 + ... 文件名.zip\`"
-              echo "- 合并后务必用 \`sha256sum\` 核对，与下方校验和一致才算完整，否则刷入会失败。"
+              echo "- 合并后务必用 \`sha256sum\` 核对，与下方校验和一致才算完整，否则文件不可用。"
               echo "$MERGE_INSTRUCTIONS"
-              echo "> 未被拆分的卡刷包无需此步，直接进入下一步刷机即可。"
+              echo "> 未被拆分的卡刷包无需此步。"
               echo ""
             fi
-            echo "### 📲 第二步：刷入卡刷包"
-            echo "卡刷包内已整合: u-boot (boot 分区)、内核 (cache 分区, cache.img)、根文件系统 (userdata 分区, system.img)、logo。"
-            echo "刷入前请先进入第三方 Recovery (如 TWRP/OrangeFox)。可任选以下一种方式："
-            echo ""
-            echo "#### 方式 A：adb sideload (推荐，无需把包拷进手机)"
-            echo "1. 在 Recovery 中选择「高级」→「ADB Sideload」(或「安装」→「ADB Sideload」)，滑动开始。"
-            echo "2. 在电脑上执行 (确保 \`adb devices\` 能看到 sideload 设备)："
-            echo "\`\`\`bash"
-            echo "adb sideload 文件名.zip"
-            echo "\`\`\`"
-            echo "3. 传输并刷入完成后，重启设备。"
-            echo ""
-            echo "#### 方式 B：Recovery 本地安装"
-            echo "1. 将合并好的完整 \`.zip\` 卡刷包拷贝到手机。"
-            echo "2. 在 Recovery 中选择「安装」，定位到该 \`.zip\` 并滑动确认刷入。"
-            echo "3. 刷入完成后重启设备。"
-            echo ""
-            echo "> ⚠️ **重要：不要把卡刷包放在「内置存储 (internal storage / data)」里刷入！**"
-            echo "> 本卡刷包会写入 userdata 分区，刷机过程会格式化内置存储，放在内置存储上的包会在刷入过程中被清除导致失败。"
-            echo "> 请改用 **外置 SD 卡** 存放卡刷包，或使用上面的 **adb sideload** 方式 (包从电脑传入，不占用内置存储)。"
-            echo ""
+            echo "### 📦 构建内容"
+            echo "卡刷包只写入 boot (U-Boot)、vendor (内核/DTB)、cust (EFI) 和 userdata (根文件系统)。"
+            echo "> ⚠️ 此构建尚未在目标 Recovery/OS4 设备上实测。不要刷入；先完成兼容性验证和分区级回滚演练。"
             echo "### 🔒 SHA256 校验和"
             echo "\`\`\`"
             echo "$SHA256_LIST"
