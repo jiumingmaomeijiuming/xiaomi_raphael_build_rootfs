@@ -6,24 +6,29 @@ ui_print("===== GavinLinOnline(GitHUB) =====");
 ui_print("==================================");
 ui_print(" ");
 
-# Fail closed unless this Recovery identifies the device as Redmi K20 Pro.
+// Fail closed unless this Recovery identifies the device as Redmi K20 Pro.
 assert(getprop("ro.product.device") == "raphael");
 
-# Check only block devices written by this package.
-assert(run_program("/sbin/busybox", "test", "-e", "/dev/block/bootdevice/by-name/boot") == 0);
-assert(run_program("/sbin/busybox", "test", "-e", "/dev/block/bootdevice/by-name/vendor") == 0);
-assert(run_program("/sbin/busybox", "test", "-e", "/dev/block/bootdevice/by-name/userdata") == 0);
-assert(run_program("/sbin/busybox", "test", "-e", "/dev/block/bootdevice/by-name/cust") == 0);
+// TWRP on this device provides toybox, not /sbin/busybox.
+assert(run_program("/system/bin/toybox", "test", "-e", "/dev/block/bootdevice/by-name/boot") == 0);
+assert(run_program("/system/bin/toybox", "test", "-e", "/dev/block/bootdevice/by-name/vendor") == 0);
+assert(run_program("/system/bin/toybox", "test", "-e", "/dev/block/bootdevice/by-name/userdata") == 0);
+assert(run_program("/system/bin/toybox", "test", "-e", "/dev/block/bootdevice/by-name/cust") == 0);
 
-# Recovery commonly mounts userdata at /data. Also handle Recoveries that use /userdata.
+// TWRP mounts userdata at /data, /sdcard and /storage simultaneously.
+// Unmount every alias before replacing the userdata block device.
 ifelse(is_mounted("/data"), unmount("/data"));
+ifelse(is_mounted("/sdcard"), unmount("/sdcard"));
+ifelse(is_mounted("/storage"), unmount("/storage"));
 ifelse(is_mounted("/userdata"), unmount("/userdata"));
 ifelse(is_mounted("/cust"), unmount("/cust"));
 ifelse(is_mounted("/vendor"), unmount("/vendor"));
 ifelse(is_mounted("/boot"), unmount("/boot"));
 
-# Never write userdata while Recovery still has either alias mounted.
+// Fail closed if any userdata alias or target partition remains mounted.
 assert(!is_mounted("/data"));
+assert(!is_mounted("/sdcard"));
+assert(!is_mounted("/storage"));
 assert(!is_mounted("/userdata"));
 assert(!is_mounted("/cust"));
 assert(!is_mounted("/vendor"));
@@ -35,8 +40,8 @@ assert(package_extract_file("vendor.img", "/dev/block/bootdevice/by-name/vendor"
 assert(package_extract_file("system.img", "/dev/block/bootdevice/by-name/userdata"));
 assert(package_extract_file("firmware-update/cust.img", "/dev/block/bootdevice/by-name/cust"));
 
-# system.img is a valid 5 GiB ext4 filesystem. Keep its size unchanged here;
-# do not run unverified Recovery-side filesystem tools after writing userdata.
+// system.img is a valid 5 GiB ext4 filesystem. Keep its size unchanged here;
+// do not run unverified Recovery-side filesystem tools after writing userdata.
 ui_print(" ");
 ui_print("==================================");
 ui_print("============= Done ===============");
