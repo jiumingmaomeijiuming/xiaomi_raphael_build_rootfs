@@ -6,7 +6,7 @@ ui_print("===== GavinLinOnline(GitHUB) =====");
 ui_print("==================================");
 ui_print(" ");
 
-assert(getprop("ro.product.device") == "raphael");
+assert(run_program("/system/bin/toybox", "grep", "-q", "RAPHAEL", "/proc/device-tree/model") == 0);
 
 assert(run_program("/system/bin/toybox", "test", "-e", "/dev/block/bootdevice/by-name/boot") == 0);
 assert(run_program("/system/bin/toybox", "test", "-e", "/dev/block/bootdevice/by-name/vendor") == 0);
